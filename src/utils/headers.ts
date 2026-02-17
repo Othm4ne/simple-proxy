@@ -6,6 +6,8 @@ const headerMap: Record<string, string> = {
   'X-X-Real-Ip': 'X-Real-Ip',
 };
 
+// Headers that should be removed from the proxied request
+// This includes platform-specific headers and those mapped above
 const blacklistedHeaders = [
   'cf-connecting-ip',
   'cf-worker',
@@ -24,6 +26,14 @@ const blacklistedHeaders = [
   ...Object.keys(headerMap),
 ];
 
+/**
+ * Copies a header from input to output with key transformation.
+ * Used to map X-prefixed headers to their actual HTTP header names.
+ * @param headers - Source headers object
+ * @param outputHeaders - Destination headers object
+ * @param inputKey - Key to read from source (e.g., 'X-Cookie')
+ * @param outputKey - Key to write to destination (e.g., 'Cookie')
+ */
 function copyHeader(
   headers: Headers,
   outputHeaders: Headers,
@@ -34,6 +44,13 @@ function copyHeader(
     outputHeaders.set(outputKey, headers.get(inputKey) ?? '');
 }
 
+/**
+ * Transforms incoming request headers for the proxied request.
+ * Maps X-prefixed headers (like X-Cookie) to actual headers (Cookie).
+ * Sets a default User-Agent if none provided.
+ * @param headers - Original request headers
+ * @returns Transformed headers to send to the destination
+ */
 export function getProxyHeaders(headers: Headers): Headers {
   const output = new Headers();
 
@@ -50,6 +67,14 @@ export function getProxyHeaders(headers: Headers): Headers {
   return output;
 }
 
+/**
+ * Prepares response headers for the client.
+ * Adds CORS headers to allow browser access and exposes custom headers.
+ * Transforms Set-Cookie to X-Set-Cookie since Set-Cookie cannot be read by JS.
+ * @param headers - Response headers from destination server
+ * @param finalUrl - Final URL after redirects
+ * @returns Headers to send back to client
+ */
 export function getAfterResponseHeaders(
   headers: Headers,
   finalUrl: string,
@@ -67,6 +92,11 @@ export function getAfterResponseHeaders(
   };
 }
 
+/**
+ * Returns the list of headers that should be removed from proxied requests.
+ * These are platform-specific headers that shouldn't be forwarded.
+ * @returns Array of header names to blacklist
+ */
 export function getBlacklistedHeaders() {
   return blacklistedHeaders;
 }
