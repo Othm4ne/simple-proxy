@@ -10,11 +10,25 @@ import {
   setTokenHeader,
 } from '@/utils/turnstile';
 
+/**
+ * Main proxy request handler.
+ * This handler processes incoming HTTP requests and forwards them to the destination URL,
+ * bypassing CORS restrictions and handling header transformations.
+ *
+ * Flow:
+ * 1. Handle CORS preflight requests
+ * 2. Parse and validate destination URL
+ * 3. Verify authentication (if Turnstile is enabled)
+ * 4. Process request headers and body
+ * 5. Forward request to destination
+ * 6. Transform and return response with CORS headers
+ */
 export default defineEventHandler(async (event) => {
-  // handle cors, if applicable
+  // Handle CORS preflight requests (OPTIONS method)
   if (isPreflightRequest(event)) return handleCors(event, {});
 
-  // parse destination URL
+  // Parse destination URL from query parameter
+  // If no destination is provided, return a health check response
   const destination = getQuery<{ destination?: string }>(event).destination;
   if (!destination)
     return await sendJson({
@@ -27,6 +41,8 @@ export default defineEventHandler(async (event) => {
       },
     });
 
+  // Verify authentication if Turnstile is enabled
+  // Returns 401 if token validation fails
   if (!(await isAllowedToMakeRequest(event)))
     return await sendJson({
       event,
@@ -36,11 +52,12 @@ export default defineEventHandler(async (event) => {
       },
     });
 
-  // read body
+  // Read request body for POST, PUT, PATCH, DELETE methods
   const body = await getBodyBuffer(event);
+  // Create JWT token from validated Turnstile token (if applicable)
   const token = await createTokenIfNeeded(event);
 
-  // proxy
+  // Forward the request to the destination URL
   try {
     await specificProxyRequest(event, destination, {
       blacklistedHeaders: getBlacklistedHeaders(),

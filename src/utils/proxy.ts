@@ -6,12 +6,23 @@ import {
   RequestHeaders,
 } from 'h3';
 
+// HTTP methods that typically include a request body
 const PayloadMethods = new Set(['PATCH', 'POST', 'PUT', 'DELETE']);
 
+/**
+ * Additional options for the proxy request beyond standard ProxyOptions
+ */
 export interface ExtraProxyOptions {
   blacklistedHeaders?: string[];
 }
 
+/**
+ * Merges multiple header objects into a single Headers instance.
+ * Later inputs override earlier ones for duplicate keys.
+ * @param defaults - Default headers to start with
+ * @param inputs - Additional header objects to merge
+ * @returns Merged Headers object
+ */
 function mergeHeaders(
   defaults: HeadersInit,
   ...inputs: (HeadersInit | RequestHeaders | undefined)[]
@@ -39,6 +50,19 @@ function mergeHeaders(
   return merged;
 }
 
+/**
+ * Proxies an HTTP request to a target URL with custom header handling.
+ * This is the core proxy function that:
+ * - Handles request body for appropriate HTTP methods
+ * - Removes blacklisted headers (platform-specific headers)
+ * - Merges custom headers with request headers
+ * - Forwards the request to the target URL
+ *
+ * @param event - H3 event object representing the incoming request
+ * @param target - Destination URL to proxy the request to
+ * @param opts - Proxy options including blacklisted headers and fetch options
+ * @returns Response from sendProxy
+ */
 export async function specificProxyRequest(
   event: H3Event,
   target: string,
@@ -46,6 +70,7 @@ export async function specificProxyRequest(
 ) {
   let body;
   let duplex: Duplex | undefined;
+  // Only read body for methods that typically have one
   if (PayloadMethods.has(event.method)) {
     if (opts.streamRequest) {
       body = getRequestWebStream(event);
@@ -57,6 +82,7 @@ export async function specificProxyRequest(
 
   const method = opts.fetchOptions?.method || event.method;
   const oldHeaders = getProxyRequestHeaders(event);
+  // Remove blacklisted headers to avoid leaking platform-specific information
   opts.blacklistedHeaders?.forEach((header) => {
     const keys = Object.keys(oldHeaders).filter(
       (v) => v.toLowerCase() === header.toLowerCase(),
@@ -70,6 +96,7 @@ export async function specificProxyRequest(
     opts.headers,
   );
   const headerObj = Object.fromEntries([...(fetchHeaders.entries as any)()]);
+  // Debug logging if enabled via environment variable
   if (process.env.REQ_DEBUG === 'true') {
     console.log({
       type: 'request',
